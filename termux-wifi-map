@@ -325,7 +325,7 @@ about_info() {
   + The previous validator running in pure bash was very buggy and did not properly escape special characters.
     The issues have been fixed. The script now correctly parses the structure of its own KML files.
   + The parser of the date parameter provided for record searches has also been fixed.
-    The previous parser did not accept `-`"
+    The previous parser did not accept '-'."
 	echo -e "
 \e[1;36m[Version]\e[0m
 Current version: $SCRIPT_VERSION"
