@@ -38,7 +38,7 @@ SCRIPT_COMMAND_O="termux-wifi-map"
 SCRIPT_COMMAND="$(basename "$0")"
 SCRIPT_AUTHOR="Kamil BuriXon Burek"
 SCRIPT_AUTHOR_ALIAS="BuriXon-code"
-SCRIPT_VERSION="3.2.0"
+SCRIPT_VERSION="3.2.1"
 SCRIPT_V_R_DATE="2026"
 SCRIPT_PAGE="https://burixon.dev/projects/$SCRIPT_NAME/"
 SCRIPT_RAW_REPO="https://raw.githubusercontent.com/BuriXon-code/Termux-WiFi-map/master/termux-wifi-map"
@@ -321,11 +321,11 @@ about_info() {
   + creating your own shortcuts for easier use
 
 \e[1;36m[Changelog]\e[0m:
-[3.2.0] @ 05-10-2026 : new improvements; new search option
-  + fixed banner behavior in selected modes
-  + added search option by scan date
-  + minimized --version-info text
-  + improved handling of parameters in C mode"
+[3.2.1] @ 2026-10-21 : KML validation and date validation
+  + The previous validator running in pure bash was very buggy and did not properly escape special characters.
+    The issues have been fixed. The script now correctly parses the structure of its own KML files.
+  + The parser of the date parameter provided for record searches has also been fixed.
+    The previous parser did not accept `-`"
 	echo -e "
 \e[1;36m[Version]\e[0m
 Current version: $SCRIPT_VERSION"
@@ -1450,8 +1450,8 @@ date_search() {
 	local year=""
 	local parts=()
 
-	if [[ "$pattern" =~ [.-/_] ]]; then
-		IFS='.-/_' read -ra parts <<< "$pattern"
+	if [[ "$pattern" =~ [-./_] ]]; then
+		IFS='-./_' read -ra parts <<< "$pattern"
 
 		if [ "${#parts[@]}" -lt 2 ] || [ "${#parts[@]}" -gt 3 ]; then
 			error "Invalid date format."
@@ -2129,7 +2129,7 @@ PY
 # Check
 valid() {
 	info "This function only validates files that come from this script.\n       If the file being checked comes from a different source, the script may mark it as corrupt regardless of its actual health.\n"
-	local FILE SSID MIME TYPE LINES
+	local FILE SSID MIME TYPE LINES NAME POINTS NAMES ICONS STATUS TAGS
 	FILE="$VALID_FILE"
 	[ ! -f "$FILE" ] && error "No file: $FILE" && exit 1
 
@@ -2166,19 +2166,32 @@ valid() {
 	
 	case "$TYPE" in
 		KML)
-				info "Validating KML..."
-			if ! xmllint --noout "$FILE" 2>/dev/null; then
-				error "File is not well-formed XML"
+			info "Validating KML..."
+			if XML_ERROR=$(xmllint --noout "$FILE" 2>&1); then
+				success "Well-formed KML"
 			else
-				success "Well-formed XML"
+				XML_DIAG=$(printf '%s\n' "$XML_ERROR" | sed -nE '1s/^.*:([0-9]+): (parser error|error) : (.*)$/\1|\3/p')
+				if [ -n "$XML_DIAG" ]; then
+					IFS='|' read -r XML_LINE XML_REASON <<< "$XML_DIAG"
+					error "Invalid XML at line $XML_LINE"
+					info "Reason: $XML_REASON"
+				else
+					error "Invalid KML"
+					info "$(printf '%s\n' "$XML_ERROR" | head -n1)"
+				fi
+				exit 1
 			fi
-	
-			NAME=$(grep -oPm1 "(?<=<name>).*?(?=</name>)" "$FILE" || echo "unknown")
+			success "Well-formed KML"
+
+			NAME=$(xmllint --xpath 'string((//*[local-name()="Document"]/*[local-name()="name"])[1])' "$FILE" 2>/dev/null)
+			[ -n "$NAME" ] || NAME="unknown"
 			info "Name: $NAME"
-	
-			POINTS=$(grep -o "<Point>" "$FILE" | wc -l)
+
+			POINTS=$(xmllint --xpath 'count(//*[local-name()="Point"])' "$FILE" 2>/dev/null)
+			NAMES=$(xmllint --xpath 'count(//*[local-name()="name"])' "$FILE" 2>/dev/null)
 			info "Points: $POINTS"
-	
+			info "Name elements: $NAMES"
+
 			ICONS=$(grep -oPm999 "(?<=<href>).*?(?=</href>)" "$FILE" || true)
 			if [ -n "$ICONS" ]; then
 				info "Found href/icons:"
@@ -2200,26 +2213,12 @@ valid() {
 			else
 				success "No custom icons"
 			fi
-	
-			TAGS=$(grep -o "<[^!?/][^ >/]*" "$FILE" | sed 's/[<]//' | sort -u)
+
+			TAGS=$(xmllint --c14n "$FILE" 2>/dev/null | grep -o '<[^!?/][^ >/]*' | sed 's/^<//' | sort -u)
 			info "Tags in file:"
-			echo "$TAGS" | sed 's/^/   - /'
-	
-			info "Checking tag balance..."
-			OPEN_TAGS=$(grep -o "<[^!?/][^ >/]*" "$FILE" | sed 's/[<]//' | sort | uniq -c)
-			CLOSE_TAGS=$(grep -o "</[^>]*>" "$FILE" | sed 's/[<\/>]//g' | sort | uniq -c)
-	
-			MISMATCH=0
-			for t in $(echo "$OPEN_TAGS" | awk '{print $2}'); do
-				open_count=$(echo "$OPEN_TAGS" | awk -v tag="$t" '$2==tag {print $1}')
-				close_count=$(echo "$CLOSE_TAGS" | awk -v tag="$t" '$2==tag {print $1}')
-				[ -z "$close_count" ] && close_count=0
-				if [ "$open_count" -ne "$close_count" ]; then
-					error "Tag <$t>: opened $open_count, closed $close_count"
-					MISMATCH=1
-				fi
-			done
-			[ $MISMATCH -eq 0 ] && success "Valid KML file."
+			printf '%s\n' "$TAGS" | sed 's/^/   - /'
+
+			success "Valid KML file."
 			;;
 		CSV)
 			info "Validating CSV..."
