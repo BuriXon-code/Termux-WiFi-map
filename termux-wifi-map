@@ -38,7 +38,7 @@ SCRIPT_COMMAND_O="termux-wifi-map"
 SCRIPT_COMMAND="$(basename "$0")"
 SCRIPT_AUTHOR="Kamil BuriXon Burek"
 SCRIPT_AUTHOR_ALIAS="BuriXon-code"
-SCRIPT_VERSION="3.2.1"
+SCRIPT_VERSION="3.2.2"
 SCRIPT_V_R_DATE="2026"
 SCRIPT_PAGE="https://burixon.dev/projects/$SCRIPT_NAME/"
 SCRIPT_RAW_REPO="https://raw.githubusercontent.com/BuriXon-code/Termux-WiFi-map/master/termux-wifi-map"
@@ -321,11 +321,7 @@ about_info() {
   + creating your own shortcuts for easier use
 
 \e[1;36m[Changelog]\e[0m:
-[3.2.1] @ 2026-10-21 : KML validation and date validation
-  + The previous validator running in pure bash was very buggy and did not properly escape special characters.
-    The issues have been fixed. The script now correctly parses the structure of its own KML files.
-  + The parser of the date parameter provided for record searches has also been fixed.
-    The previous parser did not accept '-'."
+[3.2.2] @ 2026-12-22 : Minor fixes."
 	echo -e "
 \e[1;36m[Version]\e[0m
 Current version: $SCRIPT_VERSION"
@@ -1712,7 +1708,7 @@ save_kml() {
 		cols=$(tput cols)
 		[ "$cols" -lt 1 ] && cols=1
 
-		[ -z "$lat" ] || [ -z "$lon" ] && continue
+		[[ -z "$lat" || -z "$lon" ]] && continue
 
 		IFS=';' read -r jl jg <<<"$(jitter_pair "$bssid")"
 		jlat=$(awk -v a="$lat" -v b="$jl" 'BEGIN{printf "%.8f", a+b}')
